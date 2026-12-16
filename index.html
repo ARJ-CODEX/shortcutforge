@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShortcutForge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">☰</button>
+  <button id="backBtn" class="btn ghost small" aria-label="Go back to the previous view" disabled>← Back</button>
+  <img src="icon-192.png" alt="" class="logo">
+  <div class="titles"><h1>ShortcutForge</h1><p id="subtitle">Desktop shortcuts manager by A.R.J</p></div>
+  <div class="top-actions">
+    <button id="refreshBtn" class="btn ghost">Refresh</button>
+    <button id="newBtn" class="btn primary">New shortcut</button>
+  </div>
+</header>
+
+<nav id="drawer" class="drawer" aria-label="Main navigation" hidden>
+  <div class="drawer-head"><span>ShortcutForge</span>
+    <button id="drawerClose" class="icon-btn" aria-label="Close navigation menu">✕</button></div>
+  <button class="nav-item" data-view="overview">Overview</button>
+  <button class="nav-item" data-view="shortcuts">Shortcuts</button>
+  <button class="nav-item" data-view="editor">Create / Edit</button>
+  <button class="nav-item" data-view="health">Health</button>
+  <button class="nav-item" data-view="guide">Guide</button>
+  <button class="nav-item" data-view="settings">Settings</button>
+  <button class="nav-item" data-view="pro">Pro &amp; Sponsor</button>
+  <p class="drawer-foot">FORGE · A.R.J<br><span id="folderNote"></span></p>
+</nav>
+<div id="scrim" class="scrim" hidden></div>
+
+<main id="main" tabindex="-1">
+  <section id="view-overview" class="view">
+    <div class="cards" id="statCards"></div>
+    <div class="panel">
+      <div class="panel-head"><h2>Your shortcuts</h2>
+        <div class="row-gap wrap">
+          <button class="btn ghost small" id="exportText">Export list (text)</button>
+          <button class="btn ghost small" id="exportJson">Export list (JSON)</button>
+          <button class="btn ghost small" data-goto="shortcuts">All shortcuts</button>
+        </div></div>
+      <p class="muted small" id="scopeLine">Loading…</p>
+      <div id="folderNotes"></div>
+      <div id="recentList"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>Needs attention</h2><div id="attentionList"><p class="muted">Loading…</p></div>
+        <button class="btn ghost small" data-goto="health">Open Health</button></div>
+      <div class="panel"><h2>Safe by design</h2>
+        <p>ShortcutForge manages only your own shortcuts in
+          <span class="addr">~/.local/share/applications</span> and
+          <span class="addr">~/Desktop</span>. System shortcuts are never edited,
+          symbolic links are never followed, every write is previewed and confirmed
+          first, edits keep a backup, and no program is ever launched.</p>
+        <button class="btn ghost small" data-goto="guide">Read the guide</button></div>
+    </div>
+  </section>
+
+  <section id="view-shortcuts" class="view" hidden>
+    <div class="panel">
+      <div class="panel-head"><h2>Shortcuts</h2><span class="muted" id="listCount"></span></div>
+      <div class="row-gap wrap">
+        <input id="search" type="search" placeholder="Search name, Exec, icon, category…" aria-label="Search shortcuts">
+        <label class="sr" for="filterLocation">Folder filter</label>
+        <select id="filterLocation" aria-label="Folder filter">
+          <option value="all">Both folders</option>
+          <option value="apps">Applications folder</option>
+          <option value="desktop">Desktop folder</option>
+        </select>
+        <label class="sr" for="filterStatus">Status filter</label>
+        <select id="filterStatus" aria-label="Status filter">
+          <option value="all">Any status</option>
+          <option value="enabled">Enabled</option>
+          <option value="hidden">Hidden</option>
+          <option value="nodisplay">NoDisplay</option>
+          <option value="broken">Broken Exec</option>
+          <option value="duplicate">Duplicate</option>
+          <option value="symlink">Symbolic link</option>
+        </select>
+        <label class="sr" for="filterCategory">Category filter</label>
+        <select id="filterCategory" aria-label="Category filter">
+          <option value="all">Any category</option>
+        </select>
+      </div>
+      <div id="shortcutList"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="panel" id="detailPanel" hidden></div>
+  </section>
+
+  <section id="view-editor" class="view" hidden>
+    <div class="panel">
+      <div class="panel-head"><h2 id="editorTitle">Create shortcut</h2>
+        <button class="btn ghost small" id="editorReset">Start a new shortcut</button></div>
+      <p class="muted small" id="editorHint">Fill in the form, preview the exact file, then confirm.
+        Nothing is written before you confirm, and canceling writes nothing.</p>
+      <div class="form-grid">
+        <label class="field">Name *
+          <input id="fName" type="text" maxlength="80" placeholder="My App" autocomplete="off"></label>
+        <label class="field">Generic name
+          <input id="fGeneric" type="text" maxlength="80" placeholder="Text Editor" autocomplete="off"></label>
+        <label class="field wide">Comment
+          <input id="fComment" type="text" maxlength="200" placeholder="What this shortcut does" autocomplete="off"></label>
+        <label class="field wide">Exec * <span class="muted">(one program, no shell; double quotes group arguments; %f %u %U field codes allowed)</span>
+          <input id="fExec" type="text" maxlength="512" placeholder="/usr/bin/my-app --flag %U" autocomplete="off" spellcheck="false"></label>
+        <label class="field">TryExec <span class="muted">(optional program check)</span>
+          <input id="fTryExec" type="text" placeholder="my-app" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Icon <span class="muted">(theme name or absolute image path)</span>
+          <input id="fIcon" type="text" placeholder="text-editor" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Categories <span class="muted">(semicolon separated)</span>
+          <input id="fCategories" type="text" placeholder="Utility;TextEditor;" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Keywords <span class="muted">(semicolon separated)</span>
+          <input id="fKeywords" type="text" placeholder="notes;writing;" autocomplete="off"></label>
+        <label class="field">Working directory <span class="muted">(absolute path, optional)</span>
+          <input id="fPath" type="text" placeholder="/home/you/Documents" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Folder
+          <select id="fLocation">
+            <option value="apps">Applications (~/.local/share/applications)</option>
+            <option value="desktop">Desktop (~/Desktop)</option>
+          </select></label>
+        <label class="field">File name <span class="muted">(.desktop is added)</span>
+          <input id="fFilename" type="text" placeholder="my-app" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="row-gap wrap checks">
+        <label class="check"><input type="checkbox" id="fTerminal"> Run in terminal</label>
+        <label class="check"><input type="checkbox" id="fStartup"> Startup notification</label>
+        <label class="check"><input type="checkbox" id="fNoDisplay"> NoDisplay (hide from menus)</label>
+        <label class="check"><input type="checkbox" id="fHidden"> Hidden (treat as deleted)</label>
+      </div>
+      <div id="editorErrors" class="tool-result" role="alert"></div>
+      <div class="row-gap wrap">
+        <button class="btn primary" id="previewBtn">Preview</button>
+        <button class="btn ghost" id="editorCancel">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-health" class="view" hidden>
+    <div class="panel"><h2>Broken Exec targets</h2><div id="brokenList"><p class="muted">Loading…</p></div>
+      <p class="muted small">Detection only checks that the program exists and is executable, or that the
+        command is in your PATH. Nothing is launched.</p></div>
+    <div class="panel"><h2>Duplicates</h2><div id="duplicateList"><p class="muted">Loading…</p></div></div>
+    <div class="panel"><h2>Same Exec, different names</h2><div id="sameExecList"><p class="muted">Loading…</p></div></div>
+    <div class="panel"><h2>Symbolic links and warnings</h2><div id="warningList"><p class="muted">Loading…</p></div></div>
+  </section>
+
+  <section id="view-guide" class="view" hidden>
+    <div class="panel"><h2>Guide</h2><div id="guideBody"></div></div>
+  </section>
+
+  <section id="view-settings" class="view" hidden>
+    <div class="panel"><h2>Settings</h2>
+      <label class="check block"><input type="checkbox" id="optMotion"> Reduce motion</label>
+      <label class="check block"><input type="checkbox" id="optShowHidden"> Show Hidden/NoDisplay entries in the list</label>
+      <label class="field">Default folder for new shortcuts
+        <select id="optLocation">
+          <option value="apps">Applications (~/.local/share/applications)</option>
+          <option value="desktop">Desktop (~/Desktop)</option>
+        </select></label>
+      <p class="muted small">Settings are stored only on this device. ShortcutForge works fully offline
+        and never launches the programs your shortcuts point to.</p>
+      <button class="btn primary" id="saveSettings">Save settings</button>
+      <span id="settingsMsg" role="status"></span></div>
+  </section>
+
+  <section id="view-pro" class="view" hidden>
+    <div class="panel"><h2>Pro &amp; Sponsor</h2>
+      <p>ShortcutForge is fully usable in this release. A Pro tier and sponsorship path are planned
+        architecture only: there is no checkout, no wallet address, and nothing to pay here yet.</p>
+      <p class="muted">When A.R.J publishes official Pro or sponsor details, they will appear in an
+        update and in the project repository. Do not send payment to any address claiming to
+        represent ShortcutForge unless it is published there.</p>
+      <button class="btn ghost" id="githubBtn">Open A.R.J on GitHub</button></div>
+  </section>
+</main>
+
+<div id="modalWrap" class="modal-wrap" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle">Preview</h2>
+    <div id="modalBody"></div>
+    <label class="check block" id="modalAckWrap" hidden>
+      <input type="checkbox" id="modalAck"> I understand a duplicate shortcut already exists and I want this anyway.</label>
+    <div class="row-gap wrap end">
+      <button class="btn ghost" id="modalCancel">Cancel</button>
+      <button class="btn primary" id="modalConfirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
