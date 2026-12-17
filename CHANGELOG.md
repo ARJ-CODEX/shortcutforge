@@ -1,6 +1,17 @@
 # Changelog — ShortcutForge
 
+## 1.0.1 — December 17, 2026
+
+- Back/close law: closing the window now asks Stay/Exit first (Stay is the default), with stronger wording naming anything unsaved or still running (unsaved shortcut editor changes). Cleanup runs only after Exit is confirmed, leaving no zombie or orphaned processes.
+- Permanent-test audit: shortcut create/edit/toggle now run one at a time in the main process, and the per-folder cap reports truncation.
+- Internal navigation stays immediate unless unsaved data or a running operation would be affected.
+- Guide updated in the app and in GUIDE.md. Native Linux AppImage and `.deb` rebuilt, unsigned, with SHA256SUMS.
+
+
 Owner: A.R.J.
+
+- Hardening from the similar-bugs audit: shortcut writes re-check for symlinked folders immediately before the atomic link/rename and are verified by full read-back; report export refuses system folders and is verified by full read-back.
+- Export now also refuses a symlinked report file pointing into a system folder.
 
 ## 1.0.0
 

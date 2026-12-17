@@ -51,3 +51,18 @@ Verified bug reporters may opt in to be credited by name and GitHub profile as d
 ## License
 
 Proprietary A.R.J License. See `LICENSE`. Copyright (c) A.R.J. All rights reserved.
+
+## Download
+
+ShortcutForge 1.0.1 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+A.R.J at https://github.com/ARJ-CODEX/shortcutforge/releases — download the
+`ShortcutForge-1.0.1-linux-x86_64.AppImage` or `ShortcutForge-1.0.1-linux-amd64.deb` asset
+and verify it against the release `SHA256SUMS` file before running.
+
+## Closing the app
+
+Closing the ShortcutForge window always asks first: choose **Stay** to keep using
+the app, or **Exit** to close it. Stay is the safe default. If unsaved data
+or a running operation could be affected, the dialog says exactly what will
+happen before you decide, and cleanup runs only after you confirm Exit, so
+no helper processes or timers are left behind.

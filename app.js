@@ -545,3 +545,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   showView('overview');
   await refresh();
 });
+
+/* Back/close law (2026-12-17): report unsaved/running state to the
+   main process, which asks Stay/Exit before the window closes. */
+window.__arjCloseState = () => {
+  const details = [];
+  if (editorDirty())
+    details.push('The shortcut editor has unsaved changes that will be lost. Nothing has been written to any shortcut file.');
+  if (!$('modalWrap').hidden)
+    details.push('A preview or confirmation is open; exiting cancels it and writes nothing.');
+  if ($('optMotion').checked !== !!settings.reducedMotion ||
+      $('optShowHidden').checked !== !!settings.showHiddenEntries ||
+      $('optLocation').value !== settings.defaultLocation)
+    details.push('Settings changes have not been saved.');
+  return { dirty: details.length > 0, running: false, detail: details.join(' ') };
+};

@@ -26,6 +26,13 @@ function createEngine(options) {
     desktop: path.join(homeDir, 'Desktop'),
   };
   const backupDir = path.join(homeDir, '.local', 'share', 'shortcutforge', 'backups');
+  let mutating = false; // main-process single-active-job claim
+  async function claim(fn) {
+    if (mutating) return { ok: false, busy: true,
+      error: 'Another shortcut change is in progress. Wait for it to finish, then confirm again.' };
+    mutating = true;
+    try { return await fn(); } finally { mutating = false; }
+  }
 
   function displayPath(p) {
     if (p === homeDir) return '~';
@@ -37,8 +44,8 @@ function createEngine(options) {
      target folder. Returns an error string or null. Missing components are
      fine (they will be created as real folders). */
   async function symlinkComponentError(targetDir) {
-    const rel = path.relative(homeDir, targetDir);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    const rel = path.relative(path.resolve(homeDir), path.resolve(targetDir));
+    if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
       return 'Refusing to write outside your home folder.';
     }
     let cur = homeDir;
@@ -159,6 +166,7 @@ function createEngine(options) {
   async function list() {
     const entries = [];
     const folderNotes = [];
+    let truncated = false, totalDesktopFiles = 0;
     for (const location of ['apps', 'desktop']) {
       const dir = dirs[location];
       let names;
@@ -181,10 +189,15 @@ function createEngine(options) {
         folderNotes.push(`Could not read ${displayPath(dir)} (${e.code || 'error'}).`);
         continue;
       }
-      const desktopFiles = names
+      const allDesktopFiles = names
         .filter(n => n.endsWith('.desktop') && !n.startsWith('.'))
-        .sort((a, b) => a.localeCompare(b))
-        .slice(0, core.MAX_ENTRIES_PER_DIR);
+        .sort((a, b) => a.localeCompare(b));
+      const desktopFiles = allDesktopFiles.slice(0, core.MAX_ENTRIES_PER_DIR);
+      if (allDesktopFiles.length > desktopFiles.length) {
+        folderNotes.push(`${displayPath(dir)} list truncated: showing first ` +
+          `${desktopFiles.length} of ${allDesktopFiles.length} shortcuts.`);
+        truncated = true; totalDesktopFiles += allDesktopFiles.length;
+      } else totalDesktopFiles += allDesktopFiles.length;
       for (const filename of desktopFiles) {
         // Filenames that cannot form a safe id are still listed read-only
         // under a sanitized display, but never become editable targets.
@@ -223,7 +236,7 @@ function createEngine(options) {
       a.filename.localeCompare(b.filename));
     return {
       ok: true,
-      entries,
+      entries, truncated, totalDesktopFiles,
       summary: core.summarize(entries),
       duplicateGroups: groups,
       sameExecGroups: core.sameExecGroups(entries),
@@ -290,6 +303,10 @@ function createEngine(options) {
       `.shortcutforge-${crypto.randomBytes(6).toString('hex')}.tmp`);
     try {
       await fsp.writeFile(tmp, content, { mode, flag: 'wx' });
+      // Re-check immediately before linking: the folder must not have
+      // been swapped for a symlink since the earlier check.
+      const dirErr = await symlinkComponentError(path.dirname(target));
+      if (dirErr) throw new Error(dirErr);
       // link() fails if the target appeared in the meantime, so create can
       // never overwrite, even under a race.
       await fsp.link(tmp, target);
@@ -305,11 +322,22 @@ function createEngine(options) {
       `.shortcutforge-${crypto.randomBytes(6).toString('hex')}.tmp`);
     try {
       await fsp.writeFile(tmp, content, { mode, flag: 'wx' });
+      const dirErr = await symlinkComponentError(path.dirname(target));
+      if (dirErr) throw new Error(dirErr);
       await fsp.rename(tmp, target);
     } catch (e) {
       try { await fsp.unlink(tmp); } catch {}
       throw e;
     }
+  }
+
+  /* Read back the whole written file and compare every byte. */
+  async function verifyWritten(target, content) {
+    try {
+      const st = await fsp.lstat(target);
+      if (!st.isFile() || st.isSymbolicLink()) return false;
+      return (await fsp.readFile(target, 'utf8')) === content;
+    } catch { return false; }
   }
 
   async function makeBackup(location, filename, content) {
@@ -349,7 +377,7 @@ function createEngine(options) {
     return { ok: true, ...parsed, full, text, mode: st.mode & 0o777 };
   }
 
-  async function create(input, options) {
+  async function createInner(input, options) {
     if (!options || options.confirm !== true) {
       return { ok: false, canceled: true, error: 'Nothing was written. Creating a shortcut requires preview and explicit confirmation.' };
     }
@@ -371,6 +399,9 @@ function createEngine(options) {
     } catch (e) {
       if (e.code === 'EEXIST') return { ok: false, error: `${displayPath(target)} already exists and was not overwritten.` };
       return { ok: false, error: `Could not create ${displayPath(target)} (${e.code || e.message}).` };
+    }
+    if (!(await verifyWritten(target, preview.content))) {
+      return { ok: false, error: `Read-back verification failed for ${displayPath(target)}: the file on disk does not match the confirmed shortcut.` };
     }
     return {
       ok: true, kind: 'create',
@@ -407,7 +438,7 @@ function createEngine(options) {
     };
   }
 
-  async function update(id, input, options) {
+  async function updateInner(id, input, options) {
     if (!options || options.confirm !== true) {
       return { ok: false, canceled: true, error: 'Nothing was written. Saving changes requires preview and explicit confirmation.' };
     }
@@ -428,6 +459,9 @@ function createEngine(options) {
     } catch (e) {
       return { ok: false, error: `Could not save ${displayPath(resolved.full)} (${e.code || e.message}).` +
         (backup ? ` A backup was kept at ${backup.displayPath}.` : '') };
+    }
+    if (!(await verifyWritten(resolved.full, content))) {
+      return { ok: false, error: `Read-back verification failed for ${displayPath(resolved.full)}: the file on disk does not match the confirmed change. A backup was kept at ${backup.displayPath}.` };
     }
     return {
       ok: true, kind: 'update', id, content,
@@ -470,7 +504,7 @@ function createEngine(options) {
     };
   }
 
-  async function toggle(id, change, options) {
+  async function toggleInner(id, change, options) {
     if (!options || options.confirm !== true) {
       return { ok: false, canceled: true, error: 'Nothing was written. Changing Hidden/NoDisplay requires preview and explicit confirmation.' };
     }
@@ -486,6 +520,9 @@ function createEngine(options) {
     } catch (e) {
       return { ok: false, error: `Could not update ${displayPath(resolved.full)} (${e.code || e.message}).` +
         (backup ? ` A backup was kept at ${backup.displayPath}.` : '') };
+    }
+    if (!(await verifyWritten(resolved.full, content))) {
+      return { ok: false, error: `Read-back verification failed for ${displayPath(resolved.full)}: the file on disk does not match the confirmed change. A backup was kept at ${backup.displayPath}.` };
     }
     return {
       ok: true, kind: 'toggle', id, content,
@@ -507,6 +544,9 @@ function createEngine(options) {
     };
   }
 
+  const create = (input, options) => claim(() => createInner(input, options));
+  const update = (id, input, options) => claim(() => updateInner(id, input, options));
+  const toggle = (id, change, options) => claim(() => toggleInner(id, change, options));
   return {
     list, previewCreate, create, previewUpdate, update,
     previewToggle, toggle, exportData, dirs, backupDir, displayPath,

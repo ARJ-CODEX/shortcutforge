@@ -607,7 +607,7 @@ function summarize(entries) {
 function buildExportObject(entries, generatedAt) {
   return {
     app: 'ShortcutForge',
-    version: '1.0.0',
+    version: '1.0.1',
     owner: 'A.R.J',
     generatedAt: generatedAt || new Date().toISOString(),
     summary: summarize(entries),
@@ -649,7 +649,21 @@ function buildExportText(entries, generatedAt) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = {
+/* Resolve ".." lexically before deciding: a path that merely passes
+   through a normal folder on its way into /proc, /sys, or /dev is still
+   a system path. Callers additionally realpath the parent folder so a
+   symlinked folder cannot smuggle the write into a system tree. */
+function isForbiddenSystemPath(p) {
+  if (typeof p !== 'string' || !p.startsWith('/')) return true;
+  const parts = [];
+  for (const seg of p.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop(); else parts.push(seg);
+  }
+  return ['proc', 'sys', 'dev'].includes(parts[0]);
+}
+
+module.exports = { isForbiddenSystemPath,
   MAX_ENTRIES_PER_DIR, MAX_FILE_BYTES, ALLOWED_CATEGORIES,
   validateSettings, tokenizeExec, validateExec, validateTryExec,
   validateIcon, validateWorkingDirectory, validateShortcutInput,
