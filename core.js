@@ -607,7 +607,7 @@ function summarize(entries) {
 function buildExportObject(entries, generatedAt) {
   return {
     app: 'ShortcutForge',
-    version: '1.0.1',
+    version: '1.0.2',
     owner: 'A.R.J',
     generatedAt: generatedAt || new Date().toISOString(),
     summary: summarize(entries),
